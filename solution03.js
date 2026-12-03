@@ -21,6 +21,20 @@
 		return count;
 	}
 
+	/* That was a lot of index arithmetic, eh? Here's a map.
+	 *  
+	 *       (i,j)   a
+	 *          #---------+
+	 *          |         | b
+	 *         a|         # (i+b,j+a)
+	 *          |         |
+	 *        b |         | a
+	 *       #--+         |
+	 *   (i+a,j-b)      b |
+	 *                 #--+
+	 *           (i+a+b,j+a-b)            
+	 */
+
 	return {
 		part1: countSquares(input, false),
 		part2: countSquares(input, true),
