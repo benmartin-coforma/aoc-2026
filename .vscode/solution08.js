@@ -26,7 +26,9 @@
 	}
 
 	function getPassword(seed, start, length) {
-		return [...new Array(length)].map((_, i) => getCharacter(seed, start + i)).join("");
+		return [...new Array(length)]
+			.map((_, i) => getCharacter(seed, start + i))
+			.join("");
 	}
 
 	const { seed, start, length } = parse(input);
