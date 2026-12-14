@@ -45,11 +45,12 @@
 	 *
 	 * We instead run the program forward, on ranges rather than single numbers.
 	 * This keeps information we need (the number of ways to reach a value),
-	 * and discards information we don't (which specific inputs reach a value).
+	 * and discards information we don't (which specific inputs yield a value).
 	 */
 	function countInputsToGet(finalValue) {
 		// The initial range is all integers
 		let ranges = [{ count: 1, min: -Infinity, max: Infinity }];
+
 		for (let instruction of program) {
 			const newRanges = [];
 			for (let range of ranges) {
@@ -65,7 +66,7 @@
 		}
 
 		// Since ranges do not overlap, only one range contains the output.
-    return ranges.find(r => r.min <= finalValue && finalValue <= r.max).count;
+		return ranges.find(r => r.min <= finalValue && finalValue <= r.max).count;
 	}
 
 	/**
