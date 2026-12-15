@@ -177,6 +177,7 @@
 				prev = { count: prev.count, min: next.min, max: prev.max };
 				// Do NOT continue; we consider overlap below
 			}
+			// At this point, prev and next definitely have the same min.
 
 			if (prev.max < next.max) {
 				// Case 3a: Defer a portion of the next range
@@ -186,7 +187,7 @@
 				// Case 3b: Absorb the next range cleanly
 				prev.count += next.count;
 			} else if (prev.max > next.max) {
-				// Case 3c: Defer a portion of the prev
+				// Case 3c: Defer a portion of the prev range
 				inputs.push({ count: prev.count, min: next.max + 1, max: prev.max });
 				prev.count += next.count;
 				prev.max = next.max;
