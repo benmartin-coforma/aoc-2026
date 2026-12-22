@@ -1,64 +1,98 @@
 (function(input) {
-	Object.defineProperties(Array.prototype, {
-		max: { value: function() { return this.reduce((m, x) => m > x ? m : x, -Infinity); } },
-		min: { value: function() { return this.reduce((m, x) => m < x ? m : x, Infinity); } },
-		sum: { value: function() { return this.reduce((s, x) => s + x, 0); } },
-		product: { value: function() { return this.reduce((p, x) => p * x, 1); } },
-		toJson: { value: function() { return JSON.stringify(this); } },
-		/**
-		 * The enqueue and dequeue operations let us treat any array as a min heap.
-		 * We expect each element of the array to itself be an array,
-		 * with it first element indicating priority.
-		 * @example
-		 * const queue = [];
-		 * queue.enqueue([2, "B"]);
-		 * queue.enqueue([1, "A"]);
-		 * queue.enqueue([3, "C"]);
-		 * console.log(queue.dequeue()[1]); // A
-		 * console.log(queue.dequeue()[1]); // B
-		 * console.log(queue.dequeue()[1]); // C
-		 */
-		enqueue: { value: function (item) {
-			let i = this.length;
-			this.push(item);
+	/** A MinHeap-based Queue. Lower-priority items are dequeued first. */
+	class PriorityQueue {
+		#items = [];
+		constructor(items) {
+			for (const [priority, item] of items) {
+				this.enqueue(priority, item);
+			}
+		}
+		get size() { return this.#items.length; }
+		#swap(i, j) {
+			const temp = this.#items[j];
+			this.#items[j] = this.#items[i];
+			this.#items[i] = temp;
+		}
+		enqueue(priority, item) {
+			const items = this.#items;
+			let i = items.length;
+			items.push([priority, item]);
 
 			while (i > 0) {
 				// If the parent has a worse priority, swap
-				const j = Math.floor((i - 1)/2);
-				if (this[j][0] > this[i][0]) {
-					const temp = this[j]; this[j] = this[i]; this[i] = temp;
+				const j = Math.floor((i - 1) / 2);
+				if (items[j][0] > items[i][0]) {
+					this.#swap(i, j);
 					i = j;
 				} else {
 					break;
 				}
 			}
-		}},
-		dequeue: { value: function() {
-			const value = this[0];
+		}
+		dequeue() {
+			const items = this.#items;
+			this.#swap(0, items.length - 1);
+			const item = items.pop()[1];
 
-			this[0] = this[this.length - 1];
-			this.length -= 1;
 			let i = 0;
 			while (true) {
 				// If either child has a better priority, swap with the lesser child
 				let j = i * 2 + 1;
 				let k = i * 2 + 2;
-				const canSwapJ = j < this.length && this[j][0] < this[i][0];
-				const canSwapK = k < this.length && this[k][0] < this[i][0];
-				if (canSwapK && (!canSwapJ || this[k][0] < this[j][0])) {
-					const temp = this[k]; this[k] = this[i]; this[i] = temp;
+				const canSwapJ = j < items.length && items[j][0] < items[i][0];
+				const canSwapK = k < items.length && items[k][0] < items[i][0];
+				if (canSwapK && (!canSwapJ || items[k][0] < items[j][0])) {
+					this.#swap(i, k);
 					i = k;
 				} else if (canSwapJ) {
-					const temp = this[j]; this[j] = this[i]; this[i] = temp;
+					this.#swap(i, j);
 					i = j;
 				} else {
 					break;
 				}
 			}
 
-			return value;
-		}},
-	});
+			return item;
+		}
+	}
+
+	/**
+	 * Perform an A* search
+	 * @template TNode
+	 * @param {{
+	 *   start: TNode;
+	 *   heuristic: (node: TNode) => number;
+	 *   hash: (node: TNode) => string | number;
+	 *   neighbors: (node: TNode) => [TNode, number][];
+	 *   end: TNode;
+	 * }} config
+	*/
+	function search (config) {
+		const { start, heuristic, neighbors, hash, end } = config;
+		const costs = new Map([[hash(start), 0]]);
+		const queue = new PriorityQueue([[heuristic(start), start]]);
+		const endHash = hash(end);
+		let safety = 0;
+		while (queue.size > 0) {
+			safety += 1; if (safety > 1000) {
+				console.log({ config, costs, queue });
+				throw new Error("Looping!");
+			}
+			const node = queue.dequeue();
+			const cost = costs.get(hash(node));
+			for (const [nextNode, weight] of neighbors(node)) {
+				const newCost = weight + cost;
+				const newHash = hash(nextNode);
+				if (newHash === endHash) {
+					return newCost;
+				}
+				if (!(costs.get(newHash) <= newCost)) {
+					costs.set(newHash, newCost);
+					queue.enqueue(newCost + heuristic(nextNode), nextNode);
+				}
+			}
+		}
+	}
 
 	function parse(input) {
 		return Object.fromEntries(
@@ -89,33 +123,26 @@
 			room.weights = [{}];
 			room.edges = [[]];
 			const paths = ends.flatMap((a, i) => ends.slice(i+1).map((b) => [a, b]));
-			nextPath: for (const path of paths) {
+			for (const path of paths) {
 				const [ start, end ] = path;
-				const estimate = ([i, j]) => Math.abs(end[0]) - i + Math.abs(end[1] - j);
-				const costs = new Map([[start.toJson(), 0]]);
-				const queue = [[estimate(start), start]];
-				while (queue.length > 0) {
-					const [_oldPriority, location] = queue.dequeue();
-					const cost = 1 + costs.get(location.toJson());
-					nextDirection: for (let [di, dj] of [[-1,0], [1,0], [0,-1], [0,1]]) {
-						const newLocation = [location[0] + di, location[1] + dj]
-						const [i, j] = newLocation;
-						if (i >= 0 && i <= max && j >= 0 && j <= max && grid[i][j] !== "#") {
-							if (i === end[0] && j === end[1]) {
-								room.weights[0][path.toJson()] = cost;
-								room.weights[0][path.reverse().toJson()] = cost;
-								room.edges[0].push(start, end);
-								continue nextPath;
-							}
-							const key = newLocation.toJson();
-							if (costs.get(key) <= cost) {
-								continue nextDirection;
-							} else {
-								costs.set(key, cost);
-								queue.enqueue([cost + estimate(newLocation), newLocation]);
+				const cost = search({
+					start,
+					end,
+					heuristic([i, j]) { return Math.abs(end[0]) - i + Math.abs(end[1] - j) },
+					hash: JSON.stringify,
+					neighbors: function*([i0, j0]) {
+						for (let [di, dj] of [[-1,0], [1,0], [0,-1], [0,1]]) {
+							const i = i0 + di; const j = j0 + dj;
+							if (i >= 0 && i <= max && j >= 0 && j <= max && grid[i][j] !== "#") {
+								yield [[i, j], 1];
 							}
 						}
-					}
+					},
+				});
+				if (cost !== undefined) {
+					room.weights[0][JSON.stringify(path)] = cost;
+					room.weights[0][JSON.stringify(path.reverse())] = cost;
+					room.edges[0].push(start, end);
 				}
 			}
 			room.edges[0] = room.edges[0].filter(
@@ -139,60 +166,41 @@
 						([k, l]) => [k + miniSize * i, l + miniSize * j]
 					));
 					for (const [key, weight] of Object.entries(miniRoom.weights[level - 1])) {
-						const newKey = JSON.parse(key).map(([k, l]) => [k + miniSize * i, l + miniSize * j]).toJson();
+						const newKey = JSON.stringify(JSON.parse(key).map(([k, l]) => [k + miniSize * i, l + miniSize * j]));
 						weights.set(newKey, weight);
 					}
 				}
 			}
 			const edges = points.filter(([i, j]) => i === 0 || j === 0 || i === size - 1 || j === size - 1);
-			// console.log({ level, size, points, weights, edges });
 			room.weights.push({});
 			const paths = edges.flatMap((a, i) => edges.slice(i + 1).map((b) => [a, b]));
-			nextPath: for (const path of paths) {
+			for (const path of paths) {
 				const [ start, end ] = path;
-				const estimate = ([i, j]) => Math.abs(end[0]) - i + Math.abs(end[1] - j);
-				const costs = new Map([[start.toJson(), 0]]);
-				const queue = [[estimate(start), start]];
-				while (queue.length > 0) {
-					const [_oldPriority, location] = queue.dequeue();
-					// Step from this sub-room's edge to another's, cost 1
-					nextDirection: for (let [di, dj] of [[-1,0], [1,0], [0,-1], [0,1]]) {
-						const cost = 1 + costs.get(location.toJson());
-						const newLocation = [location[0] + di, location[1] + dj]
-						const [i, j] = newLocation;
-						if (points.some(([k, l]) => k === i && l === j)) {
-							if (i === end[0] && j === end[1]) {
-								room.weights[level][path.toJson()] = cost;
-								room.weights[level][path.reverse().toJson()] = cost;
-								continue nextPath;
-							}
-							const key = newLocation.toJson();
-							if (costs.get(key) <= cost) {
-								continue nextDirection;
-							} else {
-								costs.set(key, cost);
-								queue.enqueue([cost + estimate(newLocation), newLocation]);
+				const cost = search({
+					start,
+					end,
+					heuristic([i, j]) { return Math.abs(end[0]) - i + Math.abs(end[1] - j) },
+					neighbors: function*([i0, j0]) {
+						// Step across the border between rooms
+						for (const [di, dj] of [[-1,0], [1,0], [0,-1], [0,1]]) {
+							const i = i0 + di; const j = j0 + dj;
+							if (points.some(p => p[0] === i && p[1] === j)) {
+								yield [[i, j], 1]
 							}
 						}
-					}
-					// Step from one edge to another in this sub-room, cost as indicated
-					nextNode: for (const newLocation of points) {
-						const cost = weights.get([location, newLocation].toJson()) + costs.get(location.toJson());
-						if (!isNaN(cost)) {
-							const [i, j] = newLocation;
-							if (i === end[0] && j === end[1]) {
-								room.weights[level][path.toJson()] = cost;
-								room.weights[level][path.reverse().toJson()] = cost;
-								continue nextPath;
+						// Skip from one edge of a room to another edge
+						for (const [key, weight] of weights.entries()) {
+							const [from, to] = JSON.parse(key);
+							if (from[0] === i0 && from[1] === j0) {
+								yield [to, weight];
 							}
-							const key = newLocation.toJson();
-							if (costs.get(key) <= cost) {
-								continue nextNode;
-							}
-							costs.set(key, cost);
-							queue.enqueue([cost + estimate(newLocation), newLocation]);
 						}
-					}
+					},
+					hash: JSON.stringify,
+				});
+				if (cost !== undefined) {
+					room.weights[level][JSON.stringify(path)] = cost;
+					room.weights[level][JSON.stringify(path.reverse())] = cost;
 				}
 			}
 			room.edges.push(
@@ -203,15 +211,7 @@
 		}
 	}
 
-	function stripMaps(rooms) {
-		const clone = structuredClone(rooms);
-		for (let obj of Object.values(clone)) {
-			delete obj.recursive;
-			delete obj.mundane;
-		}
-		return clone;
-	}
-
+	const startTime = performance.now();
 	console.log(new Date(), "starting")
 	const rooms = parse(input);
 	setInitialCosts(rooms);
@@ -220,15 +220,23 @@
 		setNextCosts(rooms);
 	}
 	console.log(new Date(), "expanded");
-	console.log(
-		Object.entries(rooms.T.weights.at(-1))
-			.filter(([key, _cost]) => JSON.parse(key)[0][1] === 0 || JSON.parse(key)[1][0] === rooms.T.mundane.length ** 9 - 1)
-			.map(([_key, cost]) => cost)
-			.min()
-	)
-	// console.dir(stripMaps(rooms), { depth: 4 });
+	// console.dir(rooms, { depth: 5 });
+	const finalSize = rooms.T.mundane.length ** 10;
+	const minStepCount = Object.entries(rooms.T.weights.at(-1))
+		.filter(([key, _cost]) => {
+			const [start, end] = JSON.parse(key);
+			return start[1] === 0 && end[1] === finalSize - 1
+		})
+		.map(([_key, cost]) => cost)
+		.reduce((min, x) => min < x ? min : x);
+	console.log(minStepCount);
+	console.log(Math.round((performance.now() - startTime) / 10) / 100);
 })(
-	// require("node:fs").readFileSync("input12-test.txt", { encoding: "utf8" })
-	require("node:fs").readFileSync("input12.txt", { encoding: "utf8" })
+	// 0.34 seconds
+	require("node:fs").readFileSync("input12-test.txt", { encoding: "utf8" })
+	
+	// 205 seconds
+	// require("node:fs").readFileSync("input12.txt", { encoding: "utf8" })
+	
 	// document.body.innerText.trim()
 );
